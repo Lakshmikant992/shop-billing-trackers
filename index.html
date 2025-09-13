@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <title>Shop Billing Tracker</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #0f172a;
+            color: #e5e7eb;
+        }
+        
+        header {
+            background: #111827;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        h1 {
+            font-size: 18px;
+            margin: 0;
+        }
+        
+        .wrap {
+            max-width: 1000px;
+            margin: 20px auto;
+            padding: 10px;
+        }
+        
+        .card {
+            background: #1f2937;
+            padding: 16px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+        }
+        
+        input,
+        select,
+        textarea {
+            width: 100%;
+            padding: 8px;
+            margin: 4px 0;
+            border-radius: 6px;
+            border: 1px solid #374151;
+            background: #0b1220;
+            color: #e5e7eb;
+        }
+        
+        button {
+            background: #6366f1;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 6px;
+            color: white;
+            cursor: pointer;
+        }
+        
+        button.ghost {
+            background: transparent;
+            border: 1px solid #374151;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        
+        th,
+        td {
+            border: 1px solid #374151;
+            padding: 8px;
+            text-align: left;
+        }
+        
+        th {
+            background: #111827;
+        }
+        
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <h1>🧾 Shop Billing Tracker</h1>
+        <button id="btnLogout" class="ghost hidden">Logout</button>
+    </header>
+
+    <div class="wrap">
+        <!-- LOGIN / SIGNUP -->
+        <div id="authArea">
+            <div class="card">
+                <h2>Login</h2>
+                <input id="loginUser" placeholder="Username" />
+                <input id="loginPass" type="password" placeholder="Password" />
+                <button id="btnLogin">Login</button>
+                <p>or <button id="btnShowSignup" class="ghost">Signup</button></p>
+            </div>
+            <div class="card hidden" id="signupCard">
+                <h2>Signup</h2>
+                <input id="suUser" placeholder="Username" />
+                <input id="suPass" type="password" placeholder="Password" />
+                <select id="suRole">
+        <option value="customer">Customer</option>
+        <option value="admin">Admin</option>
+      </select>
+                <button id="btnSignup">Create Account</button>
+            </div>
+        </div>
+
+        <!-- ADMIN DASHBOARD -->
+        <div id="adminDash" class="hidden">
+            <div class="card">
+                <h2>Add Customer</h2>
+                <input id="custName" placeholder="Customer Name" />
+                <input id="custContact" placeholder="Contact" />
+                <button id="btnAddCust">Add Customer</button>
+            </div>
+            <div class="card">
+                <h2>Create Bill</h2>
+                <select id="billCust"></select>
+                <select id="billType">
+        <option value="credit">Credit (In)</option>
+        <option value="debit">Debit (Out)</option>
+      </select>
+                <input id="billAmount" type="number" placeholder="Amount ₹" />
+                <input id="billNote" placeholder="Note" />
+                <button id="btnAddBill">Add Bill</button>
+            </div>
+            <div class="card">
+                <h2>All Bills</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Customer</th>
+                            <th>Type</th>
+                            <th>Amount</th>
+                            <th>Note</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="billRows"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- CUSTOMER DASHBOARD -->
+        <div id="custDash" class="hidden">
+            <div class="card">
+                <h2>Your Invoices</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Type</th>
+                            <th>Amount</th>
+                            <th>Note</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="custBills"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const DB_KEY = "shopDBv1";
+
+        function loadDB() {
+            return JSON.parse(localStorage.getItem(DB_KEY) || '{"users":[],"customers":[],"bills":[]}');
+        }
+
+        function saveDB(db) {
+            localStorage.setItem(DB_KEY, JSON.stringify(db));
+        }
+        let currentUser = null;
+
+        // AUTH
+        btnLogin.onclick = () => {
+            let db = loadDB();
+            let u = db.users.find(x => x.user === loginUser.value && x.pass === loginPass.value);
+            if (!u) {
+                alert("Invalid login");
+                return;
+            }
+            currentUser = u;
+            showDash();
+        };
+        btnShowSignup.onclick = () => signupCard.classList.remove("hidden");
+        btnSignup.onclick = () => {
+            let db = loadDB();
+            db.users.push({
+                user: suUser.value,
+                pass: suPass.value,
+                role: suRole.value
+            });
+            saveDB(db);
+            alert("Account created!");
+            signupCard.classList.add("hidden");
+        };
+        btnLogout.onclick = () => {
+            currentUser = null;
+            authArea.classList.remove("hidden");
+            adminDash.classList.add("hidden");
+            custDash.classList.add("hidden");
+            btnLogout.classList.add("hidden");
+        };
+
+        function showDash() {
+            authArea.classList.add("hidden");
+            btnLogout.classList.remove("hidden");
+            if (currentUser.role === "admin") {
+                adminDash.classList.remove("hidden");
+                custDash.classList.add("hidden");
+                renderBills();
+                renderCustomers();
+            } else {
+                custDash.classList.remove("hidden");
+                adminDash.classList.add("hidden");
+                renderCustBills();
+            }
+        }
+
+        // ADMIN
+        btnAddCust.onclick = () => {
+            let db = loadDB();
+            db.customers.push({
+                id: "c" + Date.now(),
+                name: custName.value,
+                contact: custContact.value
+            });
+            saveDB(db);
+            renderCustomers();
+            custName.value = "";
+            custContact.value = "";
+        };
+
+        function renderCustomers() {
+            let db = loadDB();
+            billCust.innerHTML = "";
+            db.customers.forEach(c => {
+                let opt = document.createElement("option");
+                opt.value = c.id;
+                opt.textContent = c.name;
+                billCust.appendChild(opt);
+            });
+        }
+        btnAddBill.onclick = () => {
+            let db = loadDB();
+            db.bills.push({
+                id: "b" + Date.now(),
+                cust: billCust.value,
+                type: billType.value,
+                amount: billAmount.value,
+                note: billNote.value
+            });
+            saveDB(db);
+            renderBills();
+            billAmount.value = "";
+            billNote.value = "";
+        };
+
+        function renderBills() {
+            let db = loadDB();
+            billRows.innerHTML = "";
+            db.bills.forEach(b => {
+                let c = db.customers.find(x => x.id === b.cust);
+                let tr = document.createElement("tr");
+                tr.innerHTML = `<td>${b.id}</td><td>${c?c.name:"?"}</td><td>${b.type}</td><td>₹${b.amount}</td><td>${b.note}</td>
+    <td><button onclick="downloadInvoice('${b.id}')">PDF</button></td>`;
+                billRows.appendChild(tr);
+            });
+        }
+
+        // CUSTOMER
+        function renderCustBills() {
+            let db = loadDB();
+            custBills.innerHTML = "";
+            let bills = db.bills.filter(b => true); // demo: all bills
+            bills.forEach(b => {
+                let tr = document.createElement("tr");
+                tr.innerHTML = `<td>${b.id}</td><td>${b.type}</td><td>₹${b.amount}</td><td>${b.note}</td>
+    <td><button onclick="downloadInvoice('${b.id}')">PDF</button></td>`;
+                custBills.appendChild(tr);
+            });
+        }
+
+        // PDF
+        function downloadInvoice(id) {
+            let db = loadDB();
+            let b = db.bills.find(x => x.id === id);
+            let c = db.customers.find(x => x.id === b.cust);
+            const {
+                jsPDF
+            } = window.jspdf;
+            let doc = new jsPDF();
+            doc.text("Shop Invoice", 20, 20);
+            doc.text("Invoice ID: " + b.id, 20, 40);
+            doc.text("Customer: " + (c ? c.name : "?"), 20, 60);
+            doc.text("Type: " + b.type, 20, 80);
+            doc.text("Amount: ₹" + b.amount, 20, 100);
+            doc.text("Note: " + b.note, 20, 120);
+            doc.save("invoice-" + b.id + ".pdf");
+        }
+    </script>
+</body>
+
+</html>
